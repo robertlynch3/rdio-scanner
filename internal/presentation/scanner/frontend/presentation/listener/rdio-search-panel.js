@@ -55,7 +55,7 @@ class RdioSearchPanel extends HTMLElement {
           <rdio-form-field><div class="rdio-field-box"><div class="rdio-field-flex"><label>Sort order</label><select name="sort" data-landing><option value="1">Ascending</option><option value="-1" selected>Descending</option></select></div></div></rdio-form-field>
           <rdio-form-field><div class="rdio-field-box"><div class="rdio-field-flex"><label>Date</label><input name="date" type="datetime-local" /></div></div></rdio-form-field>
           <rdio-form-field><div class="rdio-field-box"><div class="rdio-field-flex"><label>System</label><select name="system"><option value="">All Systems</option></select></div></div></rdio-form-field>
-          <rdio-form-field><div class="rdio-field-box"><div class="rdio-field-flex"><label>Talkgroup</label><select name="talkgroup"><option value="">All Talkgroups</option></select></div></div></rdio-form-field>
+          <rdio-form-field><div class="rdio-field-box"><div class="rdio-field-flex"><label id="search-talkgroup-label">Talkgroup</label><button type="button" name="talkgroup" id="search-talkgroup" aria-labelledby="search-talkgroup-label search-talkgroup" aria-expanded="false" aria-controls="search-talkgroup-list">All Talkgroups</button></div></div><div class="talkgroup-backdrop" hidden></div><div class="talkgroup-list" id="search-talkgroup-list" role="group" aria-labelledby="search-talkgroup-label" hidden></div></rdio-form-field>
           <rdio-form-field><div class="rdio-field-box"><div class="rdio-field-flex"><label>Group</label><select name="group"><option value="">All Groups</option></select></div></div></rdio-form-field>
           <rdio-form-field><div class="rdio-field-box"><div class="rdio-field-flex"><label>Tag</label><select name="tag"><option value="">All Tags</option></select></div></div></rdio-form-field>
           <div class="reset"><button type="button" class="rdio-button-mini">Reset</button></div>
@@ -70,14 +70,41 @@ class RdioSearchPanel extends HTMLElement {
     this.downloadMode = this.querySelector('rdio-toggle');
     this.progressBar = this.querySelector('.progress-bar');
     this.resetButton = this.form.querySelector('.reset button');
+    this.talkgroupButton = this.form.querySelector('#search-talkgroup');
+    this.talkgroupList = this.form.querySelector('.talkgroup-list');
+    this.talkgroupBackdrop = this.form.querySelector('.talkgroup-backdrop');
+
+    // the labels of the talkgroups the operator ticked; none of them
+    // ticked means all of them.
+    this.talkgroups = [];
 
     this.form.addEventListener('change', (ev) => {
-      if (ev.target.name === 'sort' || ev.target.name === 'date' || ['system', 'talkgroup', 'group', 'tag'].includes(ev.target.name)) {
+      if (ev.target.name === 'sort' || ev.target.name === 'date' || ['system', 'group', 'tag'].includes(ev.target.name)) {
         this.formChangeHandler();
       }
     });
 
     this.form.querySelector('.reset').addEventListener('click', () => this.resetForm());
+
+    this.talkgroupButton.addEventListener('click', () => this.toggleTalkgroupList());
+    this.talkgroupList.addEventListener('change', (ev) => this.tickTalkgroup(ev.target));
+
+    // the backdrop takes the press that dismisses the list, the way a
+    // native select does, so it never lands on the control beneath it.
+    this.talkgroupBackdrop.addEventListener('click', () => this.closeTalkgroupList());
+
+    const talkgroupField = this.talkgroupButton.closest('rdio-form-field');
+
+    talkgroupField.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Escape' || this.talkgroupList.hidden) return;
+
+      this.talkgroupButton.focus();
+      this.closeTalkgroupList();
+    });
+
+    talkgroupField.addEventListener('focusout', (ev) => {
+      if (ev.relatedTarget && !talkgroupField.contains(ev.relatedTarget)) this.closeTalkgroupList();
+    });
 
     this.paginator.addEventListener('page', () => {
       this.refreshResults();
@@ -133,7 +160,7 @@ class RdioSearchPanel extends HTMLElement {
       sort: Number(this.form.elements.sort.value),
       date: value('date'),
       system: value('system'),
-      talkgroup: value('talkgroup'),
+      talkgroups: this.talkgroups,
       group: value('group'),
       tag: value('tag'),
     };
@@ -176,9 +203,103 @@ class RdioSearchPanel extends HTMLElement {
     };
 
     fill('system', 'All Systems', options.systems);
-    fill('talkgroup', 'All Talkgroups', options.talkgroups, talkgroupOptionText);
+    this.fillTalkgroups(options.talkgroups, talkgroupOptionText);
     fill('group', 'All Groups', options.groups);
     fill('tag', 'All Tags', options.tags);
+  }
+
+  fillTalkgroups(labels, optionText) {
+    // a label two talkgroups share is one filter that stands for both.
+    const options = [...new Set(labels)].map((label) => ({ label, text: optionText(label) }));
+
+    this.talkgroups = this.talkgroups.filter((label) => labels.includes(label));
+
+    // this runs on every call that arrives, and rebuilding an open list
+    // would take the operator's scroll position and keyboard focus.
+    const offered = JSON.stringify(options);
+
+    if (offered !== this.offeredTalkgroups) {
+      this.offeredTalkgroups = offered;
+
+      this.talkgroupList.replaceChildren(...[{ label: '', text: 'All Talkgroups' }, ...options].map(({ label, text }) => {
+        const row = document.createElement('label');
+        const checkbox = document.createElement('input');
+        const name = document.createElement('span');
+
+        checkbox.type = 'checkbox';
+        checkbox.value = label;
+        name.textContent = text;
+        row.append(checkbox, name);
+
+        return row;
+      }));
+    }
+
+    this.renderTalkgroups();
+  }
+
+  renderTalkgroups() {
+    const picked = [];
+
+    for (const row of this.talkgroupList.children) {
+      const [checkbox, name] = row.children;
+
+      checkbox.checked = checkbox.value ? this.talkgroups.includes(checkbox.value) : !this.talkgroups.length;
+
+      if (checkbox.value && checkbox.checked) picked.push(name.textContent);
+    }
+
+    if (picked.length > 1) this.talkgroupButton.textContent = `${picked.length} talkgroups`;
+    else this.talkgroupButton.textContent = picked[0] ?? 'All Talkgroups';
+  }
+
+  tickTalkgroup({ value, checked }) {
+    // the first row stands for no filter: ticking it clears the others,
+    // and it stays ticked until one of them is.
+    if (!value) this.talkgroups = [];
+    else if (checked) this.talkgroups = [...this.talkgroups, value];
+    else this.talkgroups = this.talkgroups.filter((label) => label !== value);
+
+    this.renderTalkgroups();
+  }
+
+  toggleTalkgroupList() {
+    if (!this.talkgroupList.hidden) {
+      this.closeTalkgroupList();
+
+      return;
+    }
+
+    if (this.resultsPending) return;
+
+    this.talkgroupsBefore = this.talkgroups;
+
+    // the list opens to the side of the field that has the more room.
+    const { top, bottom } = this.talkgroupButton.getBoundingClientRect();
+
+    this.talkgroupList.classList.toggle('above', top > window.innerHeight - bottom);
+
+    this.showTalkgroupList(true);
+  }
+
+  // the search waits for the list to close: each search holds the form
+  // until it is answered, and picking five talkgroups is one search.
+  closeTalkgroupList() {
+    if (this.talkgroupList.hidden) return;
+
+    this.showTalkgroupList(false);
+
+    const before = this.talkgroupsBefore;
+
+    if (before.length !== this.talkgroups.length || before.some((label) => !this.talkgroups.includes(label))) {
+      this.formChangeHandler();
+    }
+  }
+
+  showTalkgroupList(open) {
+    this.talkgroupList.hidden = !open;
+    this.talkgroupBackdrop.hidden = !open;
+    this.talkgroupButton.setAttribute('aria-expanded', String(open));
   }
 
   formChangeHandler() {
@@ -199,6 +320,8 @@ class RdioSearchPanel extends HTMLElement {
     if (this.resultsPending) return;
 
     this.form.reset();
+    this.talkgroups = [];
+    this.showTalkgroupList(false);
     this.paginator.firstPage();
     this.formChangeHandler();
   }

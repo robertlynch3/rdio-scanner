@@ -3082,8 +3082,18 @@
             "description": "Narrow the search to one system, named by the reference clients use."
           },
           "talkgroup": {
-            "type": "integer",
-            "description": "With a system, narrow the search to one talkgroup on it."
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            ],
+            "description": "With a system, narrow the search to one talkgroup on it, or to every talkgroup in a list."
           },
           "group": {
             "type": "string",

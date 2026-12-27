@@ -324,6 +324,13 @@ class ShimNode {
     return named;
   }
 
+  // A form puts its fields back to empty; a button in it has no value to put back.
+  reset() {
+    for (const control of Object.values(this.elements)) {
+      if (control.tag !== 'button') control.value = '';
+    }
+  }
+
   addEventListener(type, fn) {
     (this.listeners[type] ??= []).push(fn);
   }

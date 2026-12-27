@@ -63,12 +63,12 @@ func NewSearchCallsQueryHandler(
 // Handle returns the matching page of call history.
 func (handler *SearchCallsQueryHandler) Handle(ctx context.Context, query SearchCallsQuery) (ports.CallSearchPage, error) {
 	search := ports.CallSearch{
-		Scope:        query.Scope,
-		Limit:        query.Criteria.Limit,
-		Offset:       query.Criteria.Offset,
-		Ascending:    query.Criteria.Ascending(),
-		SystemRef:    query.Criteria.System,
-		TalkgroupRef: query.Criteria.Talkgroup,
+		Scope:         query.Scope,
+		Limit:         query.Criteria.Limit,
+		Offset:        query.Criteria.Offset,
+		Ascending:     query.Criteria.Ascending(),
+		SystemRef:     query.Criteria.System,
+		TalkgroupRefs: query.Criteria.Talkgroups,
 	}
 
 	if from, to, ok := query.Criteria.DateWindow(); ok {

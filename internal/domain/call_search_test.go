@@ -16,6 +16,7 @@
 package domain
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -112,12 +113,38 @@ func TestCallSearchFilters(t *testing.T) {
 		t.Errorf("ParseCallSearch = %+v, want the submitted labels", search)
 	}
 
-	if search.System != 4 || search.Talkgroup != 1514000 {
+	if search.System != 4 || !slices.Equal(search.Talkgroups, []uint{1514000}) {
 		t.Errorf("ParseCallSearch = %+v, want the submitted references", search)
 	}
 
 	if search.Offset != 400 {
 		t.Errorf("Offset = %d, want the submitted 400", search.Offset)
+	}
+}
+
+func TestCallSearchReadsOneTalkgroupOrAList(t *testing.T) {
+	cases := []struct {
+		name      string
+		submitted any
+		want      []uint
+	}{
+		{"one reference", float64(1514000), []uint{1514000}},
+		{"a list", []any{float64(1514000), float64(1514001)}, []uint{1514000, 1514001}},
+		{"a list holding entries that are not references", []any{float64(1514000), "Fire", nil, float64(0)}, []uint{1514000}},
+		{"an empty list", []any{}, nil},
+		{"zero, the unfiltered marker", float64(0), nil},
+		{"text", "1514000", nil},
+		{"nothing", nil, nil},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := ParseCallSearch(map[string]any{"system": float64(4), "talkgroup": c.submitted}).Talkgroups
+
+			if !slices.Equal(got, c.want) {
+				t.Errorf("Talkgroups = %v, want %v", got, c.want)
+			}
+		})
 	}
 }
 
@@ -517,12 +544,12 @@ func TestCallSearchCriteriaFromTheFilterLabelsTheOperatorRead(t *testing.T) {
 		t.Errorf("ParseCallSearch = %+v, want the labels the operator read to stand", search)
 	}
 
-	if search.System != 4 || search.Talkgroup != 1514000 {
+	if search.System != 4 || !slices.Equal(search.Talkgroups, []uint{1514000}) {
 		t.Errorf("ParseCallSearch = %+v, want the references the labels stand for", search)
 	}
 
-	if ref, tg := criteria(t, "Grand Metro", "Fire dispatch"); ref != search.System || tg != search.Talkgroup {
-		t.Errorf("the labels stand for %d/%d, the criteria carry %d/%d", ref, tg, search.System, search.Talkgroup)
+	if ref, tg := criteria(t, "Grand Metro", "Fire dispatch"); ref != search.System || !slices.Equal(search.Talkgroups, []uint{tg}) {
+		t.Errorf("the labels stand for %d/%d, the criteria carry %d/%d", ref, tg, search.System, search.Talkgroups)
 	}
 
 	// A filter arriving as the label the operator read is read as no filter at all.
@@ -533,7 +560,7 @@ func TestCallSearchCriteriaFromTheFilterLabelsTheOperatorRead(t *testing.T) {
 		"tag":       "Untagged",
 	})
 
-	if labelled.System != 0 || labelled.Talkgroup != 0 {
+	if labelled.System != 0 || len(labelled.Talkgroups) != 0 {
 		t.Errorf("ParseCallSearch = %+v, want a label where a reference is read to leave the search unfiltered", labelled)
 	}
 

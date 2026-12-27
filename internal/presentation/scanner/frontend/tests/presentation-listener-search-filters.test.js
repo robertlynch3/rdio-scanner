@@ -110,7 +110,7 @@ const ARCHIVE = [
 function matching(options) {
   return ARCHIVE.filter((row) => {
     if (options.system !== undefined && row.system !== options.system) return false;
-    if (options.talkgroup !== undefined && row.talkgroup !== options.talkgroup) return false;
+    if (options.talkgroup !== undefined && ![options.talkgroup].flat().includes(row.talkgroup)) return false;
     if (options.group !== undefined && !row.groups.includes(options.group)) return false;
     if (options.tag !== undefined && row.tag !== options.tag) return false;
 
@@ -221,6 +221,28 @@ function pick(panel, name, value) {
   panel.form.dispatchEvent({ type: 'change', target: control, bubbles: true });
 }
 
+function talkgroupCheckboxes(panel) {
+  return findAll(panel.talkgroupList, (node) => node.tag === 'input');
+}
+
+function tick(panel, label, checked = true) {
+  const control = talkgroupCheckboxes(panel).find((checkbox) => checkbox.value === label);
+
+  assert.ok(control, `the talkgroup filter offers no ${label || 'All Talkgroups'}`);
+
+  control.checked = checked;
+  control.dispatchEvent({ type: 'change', target: control, bubbles: true });
+}
+
+// the operator opens the list, ticks the talkgroups, and closes it again.
+function pickTalkgroups(panel, ...labels) {
+  panel.form.elements.talkgroup.click();
+
+  for (const label of labels) tick(panel, label);
+
+  panel.form.elements.talkgroup.click();
+}
+
 // The list is painted to a full page of rows, and the rows past the calls the search answered with
 // are blank. The operator reads the calls, so the readings are taken on the rows that hold one.
 function rows(panel) {
@@ -281,7 +303,7 @@ describe('the search screen — the filters the operator picks narrow the list',
     const { panel, sent } = searchScreen();
 
     pick(panel, 'system', 'Metro');
-    pick(panel, 'talkgroup', 'Tac dispatch');
+    pickTalkgroups(panel, 'Tac dispatch');
 
     assert.deepEqual(
       { system: sent.at(-1).system, talkgroup: sent.at(-1).talkgroup },
@@ -294,7 +316,7 @@ describe('the search screen — the filters the operator picks narrow the list',
     const { panel } = searchScreen();
 
     pick(panel, 'system', 'Metro');
-    pick(panel, 'talkgroup', 'Tac dispatch');
+    pickTalkgroups(panel, 'Tac dispatch');
 
     const seen = rows(panel).map((row) => column(row, 5));
 
@@ -381,8 +403,9 @@ describe('the search screen — a search in flight', () => {
     const asked = sent.length;
 
     pick(panel, 'system', 'County');
-    pick(panel, 'talkgroup', 'Sheriff');
+    panel.form.elements.talkgroup.click();
 
+    assert.equal(panel.talkgroupList.hidden, true, 'the talkgroup list opened during a search');
     assert.equal(sent.length, asked, 'a filter change during a search asked the server again');
   });
 
@@ -519,11 +542,9 @@ describe('the search screen — the talkgroup the list names', () => {
 // the history is narrowed by, and the two are not the same thing.
 
 describe('the search screen — the talkgroup the filter offers', () => {
-  const optionValue = (option) => option.value ?? option.attributes.value;
-
   function talkgroupOptions(panel) {
-    return findAll(panel.form.elements.talkgroup, (node) => node.tag === 'option')
-      .map((option) => ({ text: option.textContent, value: optionValue(option) }));
+    return talkgroupCheckboxes(panel)
+      .map((checkbox) => ({ text: checkbox.parent.textContent, value: checkbox.value }));
   }
 
   function offeredOptions(label) {
@@ -543,7 +564,7 @@ describe('the search screen — the talkgroup the filter offers', () => {
     assert.equal(offered.text, '11-061',
       'the filter names the talkgroup by the decimal id its type numbers it in');
 
-    pick(panel, 'talkgroup', offered.value);
+    pickTalkgroups(panel, offered.value);
 
     assert.deepEqual(
       { system: sent.at(-1).system, talkgroup: sent.at(-1).talkgroup },
@@ -574,6 +595,109 @@ describe('the search screen — the talkgroup the filter offers', () => {
   });
 });
 
+describe('the search screen — more than one talkgroup at a time', () => {
+  function onMetro() {
+    const screen = searchScreen();
+
+    pick(screen.panel, 'system', 'Metro');
+
+    return screen;
+  }
+
+  const control = (panel) => panel.form.elements.talkgroup;
+  const ticked = (panel) => talkgroupCheckboxes(panel).filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.value);
+
+  it('lists the calls of every talkgroup the operator ticked', () => {
+    const { panel, sent } = onMetro();
+
+    pickTalkgroups(panel, 'Fire dispatch', 'Tac dispatch');
+
+    assert.deepEqual(sent.at(-1).talkgroup, [10, 11], 'the request does not carry the references of both talkgroups');
+    assert.deepEqual(rows(panel).map((row) => column(row, 5)), ['Fire dispatch', 'Tac dispatch']);
+  });
+
+  it('asks once, when the list closes, however many talkgroups were ticked', () => {
+    const { panel, sent } = onMetro();
+    const asked = sent.length;
+
+    control(panel).click();
+    tick(panel, 'Fire dispatch');
+    tick(panel, 'Tac dispatch');
+
+    assert.equal(sent.length, asked, 'a tick asked the server before the list closed');
+
+    control(panel).click();
+
+    assert.equal(sent.length, asked + 1);
+  });
+
+  it('asks for nothing when the list closes on the talkgroups it opened with', () => {
+    const { panel, sent } = onMetro();
+    const asked = sent.length;
+
+    control(panel).click();
+    tick(panel, 'Fire dispatch');
+    tick(panel, 'Fire dispatch', false);
+    control(panel).click();
+
+    assert.equal(sent.length, asked);
+  });
+
+  it('says on the closed field what the filter holds', () => {
+    const { panel } = onMetro();
+
+    assert.equal(control(panel).textContent, 'All Talkgroups');
+
+    pickTalkgroups(panel, '1457');
+    assert.equal(control(panel).textContent, '11-061');
+
+    pickTalkgroups(panel, 'Tac dispatch');
+    assert.equal(control(panel).textContent, '2 talkgroups');
+  });
+
+  it('goes back to every talkgroup when All Talkgroups is ticked', () => {
+    const { panel, sent } = onMetro();
+
+    pickTalkgroups(panel, 'Fire dispatch', 'Tac dispatch');
+    pickTalkgroups(panel, '');
+
+    assert.deepEqual(ticked(panel), ['']);
+    assert.equal(sent.at(-1).talkgroup, undefined);
+  });
+
+  it('drops the ticked talkgroups on Reset, and when the system they sit under changes', () => {
+    const { panel, sent } = onMetro();
+
+    pickTalkgroups(panel, 'Fire dispatch', 'Tac dispatch');
+    pick(panel, 'system', 'County');
+
+    assert.equal(sent.at(-1).talkgroup, undefined, 'the talkgroups of the other system stayed in the request');
+    assert.equal(control(panel).textContent, 'All Talkgroups');
+
+    pick(panel, 'system', 'Metro');
+    pickTalkgroups(panel, 'Fire dispatch', 'Tac dispatch');
+    resetButton(panel).click();
+
+    assert.equal(sent.at(-1).talkgroup, undefined, 'Reset left talkgroups in the request');
+    assert.equal(control(panel).textContent, 'All Talkgroups', 'Reset left talkgroups on the field');
+  });
+
+  it('keeps the open list and its ticks when a live call arrives', () => {
+    const { panel } = onMetro();
+
+    control(panel).click();
+    tick(panel, 'Fire dispatch');
+
+    const before = talkgroupCheckboxes(panel);
+
+    getAppContext().store.setState({ call: { id: 999 } });
+
+    assert.equal(panel.talkgroupList.hidden, false, 'the call closed the list');
+    assert.deepEqual(ticked(panel), ['Fire dispatch']);
+    assert.ok(talkgroupCheckboxes(panel).every((checkbox, i) => checkbox === before[i]), 'the call rebuilt the list under the operator');
+  });
+});
+
 describe('the search screen — the dates the date field accepts', () => {
   it('bounds the date field to the window the search answered with', () => {
     const { panel } = searchScreen();
@@ -588,7 +712,7 @@ describe('the search screen — the dates the date field accepts', () => {
     const { panel } = searchScreen();
 
     pick(panel, 'system', 'Metro');
-    pick(panel, 'talkgroup', 'Car dispatch');
+    pickTalkgroups(panel, 'Car dispatch');
 
     assert.equal(rows(panel).length, 0, 'the list kept calls on screen that the filter filtered out');
     assert.equal(panel.form.elements.date.min, '', 'the date field was bounded to a date that has no calls in it');

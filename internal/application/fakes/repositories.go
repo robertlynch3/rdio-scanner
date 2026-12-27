@@ -21,6 +21,7 @@ package fakes
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -229,7 +230,7 @@ func searchMatches(call domain.Call, search ports.CallSearch) bool {
 			return false
 		}
 
-		if search.TalkgroupRef != 0 && call.Talkgroup.TalkgroupRef != search.TalkgroupRef {
+		if len(search.TalkgroupRefs) > 0 && !slices.Contains(search.TalkgroupRefs, call.Talkgroup.TalkgroupRef) {
 			return false
 		}
 	}
