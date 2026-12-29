@@ -1,0 +1,76 @@
+# FORK ONLY: this file lives on the `fork` branch of robertlynch3/rdio-scanner and is never sent upstream.
+#
+# A push to `fork` builds the linux-amd64 container image and publishes it to ghcr.io/robertlynch3/rdio-scanner.
+# To publish a change, merge its branch into `fork` and push. Never merge `fork` into master or into a branch a
+# pull request is opened from: that is the one way this file could reach upstream.
+
+name: Publish container image
+
+on:
+  push:
+    branches: [fork]
+
+permissions:
+  contents: read
+  packages: write
+
+# A newer push replaces a build still going, so `latest` always ends on the newest commit.
+concurrency:
+  group: ghcr
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    # Skipped anywhere but this fork, even if the file ends up somewhere else.
+    if: github.repository == 'robertlynch3/rdio-scanner'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      IMAGE: ghcr.io/robertlynch3/rdio-scanner
+      # The runner has both podman and docker, and the build would pick podman. The push below uses docker.
+      RDIO_CONTAINER_PROGRAM: docker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The version the build stamps comes from git, tags included.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+
+      # The compiled ffmpeg, which the build reuses only when its own digest of the recipe still matches. The
+      # source tarball and the compile's scratch sit beside it and are left out.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/ffmpeg/[0-9]*
+          key: ffmpeg-linux-amd64-${{ hashFiles('internal/infrastructure/ffmpeg/bundle/manifest.json', 'Containerfile.ffmpeg', 'cmd/build/ffmpeg*.go') }}
+
+      - name: Build the image
+        run: go run ./cmd/build container linux-amd64
+
+      - name: Check the image starts
+        run: docker run --rm rdio-scanner:latest -version
+
+      # The Containerfile labels the image with the upstream repository; the published copy names this fork.
+      - name: Label and tag the image for this fork
+        run: |
+          echo 'FROM rdio-scanner:latest' | docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t "${IMAGE}:latest" \
+            -t "${IMAGE}:sha-${GITHUB_SHA::7}" \
+            -
+
+      - name: Push the image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          docker push "${IMAGE}:latest"
+          docker push "${IMAGE}:sha-${GITHUB_SHA::7}"
