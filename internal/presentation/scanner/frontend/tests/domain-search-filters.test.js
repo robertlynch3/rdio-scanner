@@ -95,10 +95,18 @@ describe('domain/search-filters — cascading recomputation', () => {
     });
 
     it('selecting a talkgroup restricts group and tag lists to its own', () => {
-        const options = computeFilterOptions(config, { system: 'SYS1', talkgroup: 'TG1' });
+        const options = computeFilterOptions(config, { system: 'SYS1', talkgroups: ['TG1'] });
 
         assert.deepEqual(options.groups, ['Fire']);
         assert.deepEqual(options.tags, ['Dispatch']);
+    });
+
+    it('selecting several talkgroups offers the groups and tags of any of them, and still offers every talkgroup', () => {
+        const options = computeFilterOptions(config, { system: 'SYS2', talkgroups: ['TG3', 'TG4'] });
+
+        assert.deepEqual(options.talkgroups, ['TG3', 'TG4']);
+        assert.deepEqual(options.groups, ['Police']);
+        assert.deepEqual(options.tags, ['Dispatch', 'Tactical']);
     });
 });
 
@@ -112,7 +120,11 @@ describe('domain/search-filters — the chosen filters become the criteria the h
     });
 
     it('names the references of the chosen talkgroup and the system it sits under', () => {
-        assert.deepEqual(resolveCallSearchCriteria(config, { system: 'SYS1', talkgroup: 'TG2' }), { system: 10, talkgroup: 101 });
+        assert.deepEqual(resolveCallSearchCriteria(config, { system: 'SYS1', talkgroups: ['TG2'] }), { system: 10, talkgroup: 101 });
+    });
+
+    it('names every chosen talkgroup when there is more than one', () => {
+        assert.deepEqual(resolveCallSearchCriteria(config, { system: 'SYS1', talkgroups: ['TG1', 'TG2'] }), { system: 10, talkgroup: [100, 101] });
     });
 
     it('keeps a group and a tag as the labels the history is filtered by', () => {
@@ -128,17 +140,17 @@ describe('domain/search-filters — the chosen filters become the criteria the h
     });
 
     it('leaves the history unfiltered when a talkgroup is named with no system standing above it', () => {
-        assert.deepEqual(resolveCallSearchCriteria(config, { talkgroup: 'TG1' }), {});
+        assert.deepEqual(resolveCallSearchCriteria(config, { talkgroups: ['TG1'] }), {});
     });
 
     it('filters the system alone when the chosen talkgroup is not under it', () => {
-        assert.deepEqual(resolveCallSearchCriteria(config, { system: 'SYS1', talkgroup: 'TG3' }), { system: 10 });
+        assert.deepEqual(resolveCallSearchCriteria(config, { system: 'SYS1', talkgroups: ['TG3'] }), { system: 10 });
     });
 
     it('sends no criterion for a reference of zero', () => {
         const unnumbered = { systems: [{ id: 0, label: 'No reference', talkgroups: [{ id: 0, label: 'No reference talkgroup', groups: [], tag: 'Dispatch' }] }], groups: {}, tags: {} };
 
-        assert.deepEqual(resolveCallSearchCriteria(unnumbered, { system: 'No reference', talkgroup: 'No reference talkgroup' }), {});
+        assert.deepEqual(resolveCallSearchCriteria(unnumbered, { system: 'No reference', talkgroups: ['No reference talkgroup'] }), {});
     });
 
     it('takes the first system when two systems carry the chosen label', () => {
@@ -151,7 +163,7 @@ describe('domain/search-filters — the chosen filters become the criteria the h
             tags: {},
         };
 
-        assert.deepEqual(resolveCallSearchCriteria(twins, { system: 'Dispatch', talkgroup: 'Ground' }), { system: 30, talkgroup: 300 });
+        assert.deepEqual(resolveCallSearchCriteria(twins, { system: 'Dispatch', talkgroups: ['Ground'] }), { system: 30, talkgroup: 300 });
     });
 
     it('carries the date and the sort the operator set alongside the chosen filters', () => {

@@ -122,7 +122,7 @@ function outlineSuppression(body) {
 function fieldControlSuppression(part) {
     const last = subject(part);
 
-    return /(^|[,>+~])(select|input)[\s:.,[\w-]*$/.test(last) && part.includes('rdio-form-field');
+    return /(^|[,>+~])(select|input|button)[\s:.,[\w-]*$/.test(last) && part.includes('rdio-form-field');
 }
 
 function boxDrawnRings(name) {

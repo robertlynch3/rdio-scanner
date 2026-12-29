@@ -135,8 +135,19 @@ func echoCallSearch(criteria map[string]any) callSearchEcho {
 		echo.Tag = v
 	}
 
-	if v, ok := criteria["talkgroup"].(float64); ok {
+	switch v := criteria["talkgroup"].(type) {
+	case float64:
 		echo.Talkgroup = uint(v)
+	case []any:
+		refs := []uint{}
+
+		for _, entry := range v {
+			if ref, ok := entry.(float64); ok {
+				refs = append(refs, uint(ref))
+			}
+		}
+
+		echo.Talkgroup = refs
 	}
 
 	return echo

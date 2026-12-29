@@ -97,11 +97,11 @@ type CallSearch struct {
 	From time.Time
 	To   time.Time
 
-	// SystemRef and TalkgroupRef narrow to one talkgroup on one system. A zero
-	// SystemRef leaves the search unfiltered; a zero TalkgroupRef with a system means
+	// SystemRef and TalkgroupRefs narrow to the named talkgroups on one system. A zero
+	// SystemRef leaves the search unfiltered; no TalkgroupRefs with a system means
 	// every talkgroup on it.
-	SystemRef    uint
-	TalkgroupRef uint
+	SystemRef     uint
+	TalkgroupRefs []uint
 
 	// GroupTalkgroups and TagTalkgroups are the talkgroups a group or tag label stands
 	// for, expanded by the query handler.

@@ -196,7 +196,7 @@ func TestCallsSearchHonoursScopeSystemAndTalkgroup(t *testing.T) {
 
 	page, err = calls.SearchCalls(context.Background(), ports.CallSearch{
 		SystemRef:       4,
-		TalkgroupRef:    1514001,
+		TalkgroupRefs:   []uint{1514001},
 		Limit:           200,
 		Ascending:       true,
 		GroupTalkgroups: []domain.TalkgroupScope{{SystemRef: 5, TalkgroupRefs: []uint{1514000}}},

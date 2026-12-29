@@ -511,9 +511,9 @@ func TestSearchCallsCarriesTheAudioLengthInTheSummary(t *testing.T) {
 	}
 
 	page, err := fixture.calls.SearchCalls(context.Background(), ports.CallSearch{
-		SystemRef:    10001,
-		TalkgroupRef: 1514000,
-		Limit:        10,
+		SystemRef:     10001,
+		TalkgroupRefs: []uint{1514000},
+		Limit:         10,
 	})
 	if err != nil {
 		t.Fatalf("SearchCalls: %v", err)
@@ -799,14 +799,42 @@ func TestSearchCallsFiltersBySystemAndTalkgroupReference(t *testing.T) {
 		t.Errorf("SearchCalls returned %v, want both calls on system reference 10001 and not %d", got, onOtherSystem.ID)
 	}
 
-	page = fixture.search(t, ports.CallSearch{SystemRef: 10001, TalkgroupRef: 1514001, Limit: 200, Ascending: true})
+	page = fixture.search(t, ports.CallSearch{SystemRef: 10001, TalkgroupRefs: []uint{1514001}, Limit: 200, Ascending: true})
 	if got := resultIDs(page); len(got) != 1 || got[0] != onSystem.ID {
 		t.Errorf("SearchCalls returned %v, want only the named talkgroup on the named system", got)
 	}
 
-	page = fixture.search(t, ports.CallSearch{TalkgroupRef: 1514001, Limit: 200, Ascending: true})
+	page = fixture.search(t, ports.CallSearch{TalkgroupRefs: []uint{1514001}, Limit: 200, Ascending: true})
 	if len(page.Results) != 3 {
 		t.Errorf("SearchCalls returned %v, want a talkgroup reference on its own to leave the search unfiltered", page.Results)
+	}
+}
+
+func TestSearchCallsFiltersByEveryTalkgroupNamedOnASystem(t *testing.T) {
+	fixture := newCallsFixture(t)
+
+	// The other system carries a talkgroup under the same reference as one of the two named.
+	fixture.storeSystem(t, 10002, 1514001)
+
+	first := fixture.storeCall(t, 10001, 1514000, callHistoryTime())
+	second := fixture.storeCall(t, 10001, 1514001, callHistoryTime().Add(time.Minute))
+	fixture.storeCall(t, 10002, 1514001, callHistoryTime().Add(2*time.Minute))
+
+	page := fixture.search(t, ports.CallSearch{SystemRef: 10001, TalkgroupRefs: []uint{1514000, 1514001}, Limit: 200, Ascending: true})
+
+	if got := resultIDs(page); page.Count != 2 || len(got) != 2 || got[0] != first.ID || got[1] != second.ID {
+		t.Errorf("SearchCalls returned %v with count %d, want the calls of both talkgroups on the named system alone", got, page.Count)
+	}
+
+	// Naming talkgroups narrows what the caller may see and never widens it.
+	scoped, _ := domain.ParseAccessScope([]any{
+		map[string]any{"id": float64(10001), "talkgroups": []any{float64(1514000)}},
+	})
+
+	page = fixture.search(t, ports.CallSearch{Scope: scoped, SystemRef: 10001, TalkgroupRefs: []uint{1514000, 1514001}, Limit: 200, Ascending: true})
+
+	if got := resultIDs(page); len(got) != 1 || got[0] != first.ID {
+		t.Errorf("SearchCalls returned %v, want the talkgroup outside the caller's scope left out", got)
 	}
 }
 
@@ -1316,7 +1344,7 @@ func TestStoredNegativeCallIdSearchResultsReportTheStoredRow(t *testing.T) {
 		t.Fatalf("storing a legacy call identifier: %v", err)
 	}
 
-	page := fixture.search(t, ports.CallSearch{SystemRef: 10001, TalkgroupRef: 1514000, Limit: 10})
+	page := fixture.search(t, ports.CallSearch{SystemRef: 10001, TalkgroupRefs: []uint{1514000}, Limit: 10})
 
 	// The search still finds the row: only the identity handed out for it is wrong.
 	if page.Count != 1 || len(page.Results) != 1 {

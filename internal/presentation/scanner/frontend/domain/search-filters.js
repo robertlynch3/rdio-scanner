@@ -18,11 +18,12 @@
  */
 
 // Cascading search filter recomputation: selection is
-// { system?, talkgroup?, group?, tag? } in filter labels.
+// { system?, talkgroups?, group?, tag? } in filter labels, talkgroups being a
+// list of them.
 
 export function computeFilterOptions(config, selection) {
   const selectedSystem = config.systems.find((system) => system.label === selection.system);
-  const selectedTalkgroup = selectedSystem?.talkgroups.find((talkgroup) => talkgroup.label === selection.talkgroup);
+  const selectedTalkgroups = selectedSystem?.talkgroups.filter((talkgroup) => selection.talkgroups?.includes(talkgroup.label)) ?? [];
   const selectedGroup = selection.group;
   const selectedTag = selection.tag;
 
@@ -52,10 +53,10 @@ export function computeFilterOptions(config, selection) {
     .filter((group) => {
       const system = selectedSystem === undefined ||
         selectedSystem.talkgroups.some((talkgroup) => talkgroup.groups.includes(group));
-      const talkgroup = selectedTalkgroup === undefined ||
-        selectedTalkgroup.groups.includes(group);
+      const talkgroup = !selectedTalkgroups.length ||
+        selectedTalkgroups.some((selected) => selected.groups.includes(group));
       const tag = selectedTag === undefined ||
-        (selectedTalkgroup !== undefined && selectedTalkgroup.tag === selectedTag) ||
+        selectedTalkgroups.some((selected) => selected.tag === selectedTag) ||
         config.systems
           .flatMap((system) => system.talkgroups)
           .some((talkgroup) => talkgroup.groups.includes(group) && talkgroup.tag === selectedTag);
@@ -67,10 +68,10 @@ export function computeFilterOptions(config, selection) {
     .filter((tag) => {
       const system = selectedSystem === undefined ||
         selectedSystem.talkgroups.some((talkgroup) => talkgroup.tag === tag);
-      const talkgroup = selectedTalkgroup === undefined ||
-        selectedTalkgroup.tag === tag;
+      const talkgroup = !selectedTalkgroups.length ||
+        selectedTalkgroups.some((selected) => selected.tag === tag);
       const group = selectedGroup === undefined ||
-        (selectedTalkgroup !== undefined && selectedTalkgroup.groups.includes(selectedGroup)) ||
+        selectedTalkgroups.some((selected) => selected.groups.includes(selectedGroup)) ||
         config.systems
           .flatMap((system) => system.talkgroups)
           .some((talkgroup) => talkgroup.tag === tag && talkgroup.groups.includes(selectedGroup));
@@ -92,9 +93,14 @@ export function resolveCallSearchCriteria(config, selection) {
   // the configuration never numbered cannot narrow the history.
   if (selectedSystem?.id) criteria.system = selectedSystem.id;
 
-  const selectedTalkgroup = selectedSystem?.talkgroups?.find((talkgroup) => talkgroup.label === selection.talkgroup);
+  const talkgroupIds = (selectedSystem?.talkgroups ?? [])
+    .filter((talkgroup) => talkgroup.id && selection.talkgroups?.includes(talkgroup.label))
+    .map((talkgroup) => talkgroup.id);
 
-  if (selectedSystem?.id && selectedTalkgroup?.id) criteria.talkgroup = selectedTalkgroup.id;
+  // one talkgroup travels as its reference, several as the list of them.
+  if (selectedSystem?.id && talkgroupIds.length) {
+    criteria.talkgroup = talkgroupIds.length === 1 ? talkgroupIds[0] : talkgroupIds;
+  }
 
   if (selection.group) criteria.group = selection.group;
   if (selection.tag) criteria.tag = selection.tag;

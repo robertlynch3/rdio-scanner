@@ -1163,7 +1163,7 @@ func historySearchWorks(span historySpan) []historySearchWork {
 		},
 		{
 			label:    "system talkgroup",
-			criteria: ports.CallSearch{SystemRef: historySystemRef, TalkgroupRef: historyTalkgroupRef},
+			criteria: ports.CallSearch{SystemRef: historySystemRef, TalkgroupRefs: []uint{historyTalkgroupRef}},
 			filters:  inventorySystemTalkgroupFilter,
 			reads:    everyHistoryRead,
 		},
@@ -1187,7 +1187,7 @@ func historySearchWorks(span historySpan) []historySearchWork {
 		},
 		{
 			label:    "search talkgroup window",
-			criteria: ports.CallSearch{From: span.dayFrom, To: span.newest, Limit: 25, SystemRef: historySystemRef, TalkgroupRef: historyTalkgroupRef},
+			criteria: ports.CallSearch{From: span.dayFrom, To: span.newest, Limit: 25, SystemRef: historySystemRef, TalkgroupRefs: []uint{historyTalkgroupRef}},
 			filters:  inventorySystemTalkgroupFilter + " AND " + inventoryDayFilter,
 			reads:    everyHistoryRead,
 		},

@@ -50,14 +50,14 @@ func clampPage(v float64, floor uint, ceiling uint) uint {
 
 // CallSearch is the criteria a listener submits with a call-history request.
 type CallSearch struct {
-	Date      time.Time
-	Group     string
-	Limit     uint
-	Offset    uint
-	Sort      int
-	System    uint
-	Tag       string
-	Talkgroup uint
+	Date       time.Time
+	Group      string
+	Limit      uint
+	Offset     uint
+	Sort       int
+	System     uint
+	Tag        string
+	Talkgroups []uint
 }
 
 // ParseCallSearch reads the criteria out of a listener payload. Anything that does not
@@ -97,11 +97,29 @@ func ParseCallSearch(m map[string]any) CallSearch {
 		search.Tag = v
 	}
 
-	if v, ok := m["talkgroup"].(float64); ok {
-		search.Talkgroup = uint(v)
-	}
+	search.Talkgroups = parseTalkgroupRefs(m["talkgroup"])
 
 	return search
+}
+
+// parseTalkgroupRefs reads the talkgroup criterion, which names one reference or a list of
+// them. Zero is the unfiltered marker, so it names nothing in either shape, and a list entry
+// that is not a number is left out.
+func parseTalkgroupRefs(v any) []uint {
+	submitted, ok := v.([]any)
+	if !ok {
+		submitted = []any{v}
+	}
+
+	var refs []uint
+
+	for _, entry := range submitted {
+		if ref, ok := entry.(float64); ok && uint(ref) != 0 {
+			refs = append(refs, uint(ref))
+		}
+	}
+
+	return refs
 }
 
 // Ascending reports which end of the history the search starts from. An absent or zero

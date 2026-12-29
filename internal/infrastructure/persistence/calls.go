@@ -593,9 +593,14 @@ func callSearchFilters(search ports.CallSearch) (string, []any) {
 
 		args = append(args, search.SystemRef)
 
-		if search.TalkgroupRef != 0 {
+		if len(search.TalkgroupRefs) == 1 {
 			clauses = append(clauses, `t."talkgroupRef" = ?`)
-			args = append(args, search.TalkgroupRef)
+		} else if len(search.TalkgroupRefs) > 1 {
+			clauses = append(clauses, `t."talkgroupRef" IN (`+placeholders(len(search.TalkgroupRefs))+`)`)
+		}
+
+		for _, ref := range search.TalkgroupRefs {
+			args = append(args, ref)
 		}
 
 		filters = append(filters, "("+strings.Join(clauses, " AND ")+")")

@@ -78,6 +78,23 @@ func TestCallSearchPageEchoesOnlyTheCriteriaItUnderstood(t *testing.T) {
 	}
 }
 
+// TestCallSearchPageEchoesAListOfTalkgroupsAsAList: a caller that named several
+// talkgroups reads them back in the shape it sent, without the entries nobody could read.
+func TestCallSearchPageEchoesAListOfTalkgroupsAsAList(t *testing.T) {
+	got := marshal(t, CallSearchPagePayload{
+		Criteria: map[string]any{
+			"system":    float64(10001),
+			"talkgroup": []any{float64(1514000), "Fire", float64(1514001)},
+		},
+	})
+
+	want := `{"system":10001,"talkgroup":[1514000,1514001]}`
+
+	if !carriesKey(t, got, "options", want) {
+		t.Errorf("criteria echo = %s, want %s", got, want)
+	}
+}
+
 // TestCallSearchPageEchoesWhatWasAskedForNotWhatTheSearchUsed: an understood
 // criterion is echoed as asked, never clamped to the run's size.
 func TestCallSearchPageEchoesWhatWasAskedForNotWhatTheSearchUsed(t *testing.T) {
