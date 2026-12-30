@@ -24,7 +24,7 @@ import { getAppContext } from '../../application/context.js';
 import { version } from '../../../../common/frontend/infrastructure/version.js';
 import { readPin, savePin } from '../../domain/pin.js';
 import { createDimmer } from './dimmer.js';
-import { recordHistory, advanceReplayOffset, HISTORY_SIZE } from '../../domain/replay-history.js';
+import { recordHistory, advanceReplayOffset, replayWalk, HISTORY_SIZE } from '../../domain/replay-history.js';
 import {
   activeFrequency,
   formatAfs,
@@ -109,7 +109,13 @@ class RdioDisplay extends HTMLElement {
     };
 
     this.callHistory = new Array(HISTORY_SIZE).fill(null);
+    this.historyHtml = null;
+    this.historyIds = [];
     this.callTime = 0;
+    // every call the history has listed, so that a replayed call whose row
+    // has since dropped off the list is not listed again as the newest.
+    this.recordedCalls = new WeakSet();
+    this.replayCalls = [];
     this.replayOffset = 0;
     // the display starts dimmed: only a call arriving or a control pressed lights it; the
     // configuration arriving is not one of those occasions.
@@ -142,6 +148,18 @@ class RdioDisplay extends HTMLElement {
       this.el.auth.querySelector('rdio-form-field')?.markReached();
 
       this.authenticate();
+    });
+
+    const historyRow = (ev) => ev.target.closest('tr[data-index]');
+
+    this.el.historyBody.addEventListener('click', (ev) => {
+      const row = historyRow(ev);
+      if (row) this.replayRow(row);
+    });
+
+    // two quick presses on a call are not the display's fullscreen gesture.
+    this.el.historyBody.addEventListener('dblclick', (ev) => {
+      if (historyRow(ev)) ev.stopPropagation();
     });
 
     this.unsubscribe = store.subscribe(
@@ -237,22 +255,33 @@ class RdioDisplay extends HTMLElement {
 
     if (this.replayTimer) {
       clearTimeout(this.replayTimer);
-      this.replayTimer = null;
-      this.replayOffset = advanceReplayOffset(this.replayOffset, this.callHistory.filter(Boolean).length);
+      this.replayOffset = advanceReplayOffset(this.replayOffset, this.replayCalls.length - 1);
+    } else {
+      // the calls are fixed at the first press: replaying one records the
+      // call it cut off, and that moves the rows under the walk.
+      this.replayCalls = replayWalk(this.callHistory, call ?? callPrevious);
+      this.replayOffset = 0;
     }
 
     this.replayTimer = setTimeout(() => {
       this.replayTimer = null;
-      this.replayOffset = 0;
     }, 1000);
 
-    if (call && !this.replayOffset) {
-      useCases.replay();
-    } else if (callPrevious !== this.callHistory[0]) {
-      if (this.replayOffset) useCases.play(this.callHistory[this.replayOffset - 1]);
-      else useCases.replay();
-    } else if (this.replayOffset < this.callHistory.length) {
-      useCases.play(this.callHistory[this.replayOffset]);
+    useCases.play(this.replayCalls[this.replayOffset]);
+
+    this.updateDimmer();
+  }
+
+  // a press on a history row plays that row's call again.
+  replayRow(row) {
+    const { store, useCases } = getAppContext();
+    const selected = this.callHistory[Number(row.dataset.index)];
+
+    if (store.getState().pause || !selected) {
+      useCases.beep('denied');
+    } else {
+      useCases.beep('activate');
+      useCases.play(selected);
     }
 
     this.updateDimmer();
@@ -383,7 +412,8 @@ class RdioDisplay extends HTMLElement {
   recordPlayed(call) {
     const previous = getAppContext().useCases.callPrevious;
 
-    if (previous && previous.id !== call.id && !this.callHistory.some((c) => c?.id === previous.id)) {
+    if (previous && previous.id !== call.id && !this.recordedCalls.has(previous)) {
+      this.recordedCalls.add(previous);
       this.callHistory = recordHistory(this.callHistory, previous);
     }
   }
@@ -413,10 +443,30 @@ class RdioDisplay extends HTMLElement {
       const escTalkgroup = escapeHtml(talkgroup);
       const escName = escapeHtml(name);
 
-      rows.push(`<tr${replaying}><td title="${time}"><span>${time}</span></td><td title="${escSystem}"><span>${escSystem}</span></td><td title="${escTalkgroup}"><span>${escTalkgroup}</span></td><td title="${escName}"><span>${escName}</span></td></tr>`);
+      rows.push(`<tr data-index="${i}"${replaying}><td title="${time}"><button type="button" aria-label="${time} ${escTalkgroup}, replay">${time}</button></td><td title="${escSystem}"><span>${escSystem}</span></td><td title="${escTalkgroup}"><span>${escTalkgroup}</span></td><td title="${escName}"><span>${escName}</span></td></tr>`);
     }
 
-    this.el.historyBody.innerHTML = rows.join('');
+    const html = rows.join('');
+
+    // the display renders twice a second while a call plays. a row replaced
+    // between the press and the release would lose the click, and the
+    // keyboard its place, so the rows are only written when they change.
+    if (html === this.historyHtml) return;
+
+    const focused = this.historyIds[[...this.el.historyBody.querySelectorAll('button')].indexOf(document.activeElement)];
+
+    this.historyHtml = html;
+    this.historyIds = this.callHistory.filter(Boolean).map((c) => c.id);
+    this.el.historyBody.innerHTML = html;
+
+    // the keyboard stays on the call it stood on, or on the oldest row left
+    // once that call has dropped off the list.
+    if (focused !== undefined) {
+      const buttons = this.el.historyBody.querySelectorAll('button');
+      const index = this.historyIds.indexOf(focused);
+
+      buttons[index < 0 ? buttons.length - 1 : index]?.focus();
+    }
   }
 
   renderAuth(auth) {

@@ -240,6 +240,30 @@ describe('application/listener-use-cases — call queueing and playback', () => 
     });
 });
 
+describe('application/listener-use-cases — a call asked for between two calls', () => {
+    it('plays at once, and the queue resumes when it ends', () => {
+        const { useCases, socket, timers } = setup();
+
+        socket.inject('CFG', cfgPayload);
+        useCases.livefeed();
+        socket.inject('CAL', { id: 1, system: 10, talkgroup: 100, audio: { data: [1] } });
+        socket.inject('CAL', { id: 2, system: 10, talkgroup: 100, audio: { data: [2] } });
+
+        const first = useCases.call;
+
+        first.ended();
+        assert.equal(useCases.call, null);
+
+        useCases.play(first);
+        assert.equal(useCases.call?.id, 1, 'the pause between two calls swallowed the call the listener asked for');
+        assert.equal(timers.scheduled.length, 0, 'the pause between two calls is still armed');
+
+        useCases.call.ended();
+        timers.fireAll();
+        assert.equal(useCases.call?.id, 2, 'the queue did not resume after the replayed call');
+    });
+});
+
 describe('application/listener-use-cases — avoid / hold / category', () => {
     it('avoid() walks the cycle and persists the map to storage and socket', () => {
         const { useCases, socket, storage } = setup();
