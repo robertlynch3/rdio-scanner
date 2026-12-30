@@ -240,3 +240,114 @@ describe('presentation/listener/rdio-display — the v6.6.3 history', () => {
       'the history writes an agency-fleet-subfleet form for a type that carries none');
   });
 });
+
+describe('presentation/listener/rdio-display — replaying from the history', () => {
+  // the play is stubbed with what the use-cases do on one: the call playing
+  // becomes the previous call, and the one asked for takes its place.
+  let played;
+  let beeps;
+  let originals;
+
+  const start = (next) => {
+    const { store } = getAppContext();
+
+    if (store.getState().call) previous.slot.call = store.getState().call;
+
+    store.setState({ call: next });
+  };
+
+  beforeEach(() => {
+    const { store, useCases } = getAppContext();
+
+    played = [];
+    beeps = [];
+    originals = { play: useCases.play, beep: useCases.beep };
+
+    useCases.play = (next) => {
+      played.push(next?.id);
+      start(next);
+    };
+    useCases.beep = (style) => beeps.push(style);
+
+    store.setState({ pause: false });
+  });
+
+  afterEach(() => {
+    Object.assign(getAppContext().useCases, originals);
+    getAppContext().store.setState({ pause: false });
+  });
+
+  const hear = (...ids) => ids.forEach((id) => start(call(id)));
+
+  const listed = () => el.callHistory.map((c) => c?.id);
+
+  it('plays the call of the row pressed', () => {
+    hear(1, 2, 3, 4);
+
+    cells(bodyRows()[1])[3].children[0].click();
+
+    assert.deepEqual(played, [2]);
+    assert.deepEqual(beeps, ['activate']);
+  });
+
+  it('plays the call from the row button the keyboard reaches', () => {
+    hear(1, 2);
+
+    bodyRows()[0].querySelector('button').click();
+
+    assert.deepEqual(played, [1]);
+  });
+
+  it('leaves a blank row alone', () => {
+    hear(1, 2);
+
+    bodyRows()[4].click();
+
+    assert.deepEqual(played, []);
+    assert.deepEqual(beeps, []);
+  });
+
+  it('denies the press while the sound is paused', () => {
+    hear(1, 2);
+    getAppContext().store.setState({ pause: true });
+
+    bodyRows()[0].click();
+
+    assert.deepEqual(played, []);
+    assert.deepEqual(beeps, ['denied']);
+  });
+
+  it('does not list a replayed call again as the newest once its row dropped off', () => {
+    hear(1, 2, 3, 4, 5, 6);
+    assert.deepEqual(listed(), [5, 4, 3, 2, 1]);
+
+    bodyRows()[4].click();
+    assert.deepEqual(listed(), [6, 5, 4, 3, 2]);
+
+    hear(7, 8);
+    assert.deepEqual(listed(), [7, 6, 5, 4, 3]);
+  });
+
+  it('steps REPLAY LAST one call further back on every press', () => {
+    hear(1, 2, 3, 4, 5);
+
+    for (let i = 0; i < 6; i++) el.replayLast();
+
+    assert.deepEqual(played, [5, 4, 3, 2, 1, 1]);
+  });
+
+  it('keeps the rows, and the keyboard on its call, across renders', () => {
+    hear(1, 2, 3);
+
+    const row = bodyRows()[0];
+
+    el.render();
+    assert.equal(bodyRows()[0], row, 'a render that changes nothing replaced the rows');
+
+    row.querySelector('button').focus();
+    hear(4);
+
+    assert.equal(document.activeElement, bodyRows()[1].querySelector('button'),
+      'the keyboard did not follow its call down the list');
+  });
+});

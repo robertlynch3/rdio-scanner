@@ -21,7 +21,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { advanceReplayOffset, recordHistory } from '../domain/replay-history.js';
+import { advanceReplayOffset, recordHistory, replayWalk } from '../domain/replay-history.js';
 
 describe('domain/replay-history — last 5 history', () => {
     it('records played calls, newest first, capped at 5', () => {
@@ -66,5 +66,22 @@ describe('domain/replay-history — replayOffset walking', () => {
         assert.equal(offset, 5);
         offset = advanceReplayOffset(offset, 5);
         assert.equal(offset, 5);
+    });
+});
+
+describe('domain/replay-history — the calls the presses step through', () => {
+    const [a, b, c, live] = [1, 2, 3, 4].map((id) => ({ id }));
+    const history = [c, b, a, null, null];
+
+    it('starts on the call on screen and steps back through the history', () => {
+        assert.deepEqual(replayWalk(history, live), [live, c, b, a]);
+    });
+
+    it('steps back from the row of a call that is already in the history', () => {
+        assert.deepEqual(replayWalk(history, b), [b, a]);
+    });
+
+    it('is only the call on screen when nothing came before it', () => {
+        assert.deepEqual(replayWalk(new Array(5).fill(null), live), [live]);
     });
 });

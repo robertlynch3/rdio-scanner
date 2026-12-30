@@ -31,6 +31,15 @@ export function recordHistory(history, call) {
   return next;
 }
 
+// the calls successive REPLAY presses step through: the call on screen,
+// then the ones heard before it. a call replayed out of the history steps
+// back from its own row, not from the top of the list.
+export function replayWalk(history, current) {
+  const index = history.findIndex((c) => c && c.id === current?.id);
+
+  return [current, ...history.slice(index + 1)].filter(Boolean);
+}
+
 // REPLAY presses walk the history within a 1s timer window: first
 // press replays the current call, then 1st, 2nd, ... history item.
 export function advanceReplayOffset(offset, historyLength) {

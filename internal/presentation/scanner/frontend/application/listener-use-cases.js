@@ -140,7 +140,17 @@ export function createListenerUseCases({
   // — playback —
 
   function play(next) {
-    if (livefeedPaused || skipDelay) return;
+    if (livefeedPaused) return;
+
+    // the pause between two calls holds back the next arrival, not a call
+    // the listener asked for: that one plays now, and the queue resumes
+    // when it ends.
+    if (skipDelay) {
+      if (!next?.audio) return;
+
+      clearTimeoutImpl(skipDelay);
+      skipDelay = null;
+    }
 
     // a call handed in is one the listener asked to hear again; a call
     // from the queue is an arrival. only an arrival carries an alert tone.

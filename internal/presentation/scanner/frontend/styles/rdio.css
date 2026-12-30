@@ -720,6 +720,37 @@ rdio-display .history tr {
   height: 21px;
 }
 
+rdio-display .history tr[data-index] {
+  cursor: pointer;
+}
+
+rdio-display .history tr[data-index]:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* The time is the row's button, for the keyboard, and it reads as the text it was. */
+rdio-display .history button {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: inherit;
+  font: inherit;
+  padding: 0;
+}
+
+rdio-display .history button:focus-visible {
+  outline: 2px solid #424242;
+  outline-offset: 2px;
+}
+
+/* The ring stands outside the button, so what holds the button lets it out of the display's
+ * clipping: the cell on every row, and the table and its wrapper under the last one. */
+rdio-display .wrapper:has(.history :focus-visible),
+rdio-display .history:has(:focus-visible),
+rdio-display .history td:has(:focus-visible) {
+  overflow: visible;
+}
+
 rdio-display .history tr.replaying {
   font-weight: 700;
 }
@@ -2056,6 +2087,11 @@ rdio-snackbar .rdio-support .countdown {
    * border; the control inside keeps no ring in the mode either. */
   rdio-search-panel .rdio-filters .rdio-field-box:has(:focus-visible),
   rdio-display .auth .rdio-field-box:has(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  rdio-display .history button:focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
